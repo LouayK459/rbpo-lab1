@@ -31,3 +31,12 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Lab 6: the certificate stores and private keys stay outside Git.
+*.p12
+*.pfx
+*.jks
+*.key
+.env
+.env.*
+rbpo-lab6-private/
