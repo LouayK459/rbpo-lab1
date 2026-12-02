@@ -5,6 +5,7 @@ import com.example.rbpolab1.model.AccountRole;
 import com.example.rbpolab1.model.AccountStatus;
 import com.example.rbpolab1.model.User;
 import com.example.rbpolab1.repository.AccountRepository;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,9 +35,10 @@ public class AccountService {
         return toView(createAccount(name, username, password, AccountRole.SENDER));
     }
 
-    public AccountView currentAccount(String username) {
-        Account account = accountRepository.findByUsername(normalizeUsername(username))
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+    public AccountView currentAccount(long accountId) {
+        Account account = accountRepository.findById(accountId)
+                .filter(candidate -> candidate.getStatus() == AccountStatus.ACTIVE)
+                .orElseThrow(() -> new BadCredentialsException("Account is unavailable"));
         return toView(account);
     }
 
@@ -46,7 +48,7 @@ public class AccountService {
                 .toList();
     }
 
-    public AccountView changeStatus(Long id, AccountStatus status, String actorUsername) {
+    public AccountView changeStatus(Long id, AccountStatus status, long actorAccountId) {
         if (id == null || id <= 0) {
             throw new IllegalArgumentException("Account id must be positive");
         }
@@ -57,7 +59,7 @@ public class AccountService {
         Account account = accountRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Account not found"));
 
-        if (status == AccountStatus.BLOCKED && account.getUsername().equals(actorUsername)) {
+        if (status == AccountStatus.BLOCKED && account.getId().equals(actorAccountId)) {
             throw new IllegalStateException("Cannot block your own account");
         }
 

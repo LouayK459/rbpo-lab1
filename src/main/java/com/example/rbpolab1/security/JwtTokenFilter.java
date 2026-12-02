@@ -9,7 +9,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -41,12 +40,14 @@ public class JwtTokenFilter extends OncePerRequestFilter {
                 if (!header.regionMatches(true, 0, "Bearer ", 0, 7)) {
                     throw new BadCredentialsException("Bearer token required");
                 }
-                String username = jwt.validateAccess(header.substring(7).trim()).getSubject();
-                UserDetails user = users.loadUserByUsername(username);
+                var claims = jwt.validateAccess(header.substring(7).trim());
+                AccountPrincipal user = users.loadUserByAccountId(
+                        claims.get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class), claims.getSubject());
                 if (!user.isEnabled() || !user.isAccountNonLocked() || !user.isAccountNonExpired()
                         || !user.isCredentialsNonExpired()) {
                     throw new BadCredentialsException("Account is unavailable");
                 }
+                user.eraseCredentials();
                 UsernamePasswordAuthenticationToken authentication =
                         UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

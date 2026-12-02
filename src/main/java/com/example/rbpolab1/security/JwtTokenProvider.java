@@ -19,6 +19,7 @@ import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
+    public static final String ACCOUNT_ID_CLAIM = "accountId";
     private final SecretKey key;
     private final JwtParser parser;
     private final Clock clock;
@@ -38,23 +39,27 @@ public class JwtTokenProvider {
                 .sig().clear().add(Jwts.SIG.HS256).and().build();
     }
 
-    public IssuedToken createAccess(String username) {
-        return create(username, "access", accessSeconds);
+    public IssuedToken createAccess(String username, long accountId) {
+        return create(username, accountId, "access", accessSeconds);
     }
 
-    public IssuedToken createRefresh(String username) {
-        return create(username, "refresh", refreshSeconds);
+    public IssuedToken createRefresh(String username, long accountId) {
+        return create(username, accountId, "refresh", refreshSeconds);
     }
 
     public Claims validateAccess(String token) { return validate(token, "access"); }
     public Claims validateRefresh(String token) { return validate(token, "refresh"); }
 
-    private IssuedToken create(String username, String type, long seconds) {
+    private IssuedToken create(String username, long accountId, String type, long seconds) {
+        if (accountId <= 0 || username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Account identity is required");
+        }
         Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plusSeconds(seconds);
         String value = Jwts.builder().header().type("JWT").and()
                 .subject(username).id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(issuedAt)).expiration(Date.from(expiresAt))
+                .claim(ACCOUNT_ID_CLAIM, accountId)
                 .claim("type", type).signWith(key, Jwts.SIG.HS256).compact();
         return new IssuedToken(value, expiresAt);
     }
@@ -63,7 +68,9 @@ public class JwtTokenProvider {
         try {
             Claims claims = parser.parseSignedClaims(token).getPayload();
             Instant now = clock.instant();
+            Long accountId = claims.get(ACCOUNT_ID_CLAIM, Long.class);
             if (claims.getSubject() == null || claims.getSubject().isBlank()
+                    || accountId == null || accountId <= 0
                     || claims.getId() == null || claims.getId().isBlank()
                     || claims.getIssuedAt() == null || claims.getExpiration() == null
                     || !expectedType.equals(claims.get("type", String.class))
