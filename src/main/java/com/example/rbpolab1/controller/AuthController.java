@@ -4,13 +4,14 @@ import com.example.rbpolab1.service.AccountService;
 import com.example.rbpolab1.service.AuthenticationService;
 import com.example.rbpolab1.service.TokenPairService;
 import com.example.rbpolab1.service.TokenPairService.TokenPair;
+import com.example.rbpolab1.security.AccountPrincipal;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -62,8 +63,8 @@ public class AuthController {
 
     @GetMapping("/api/auth/me")
     @PreAuthorize("isAuthenticated()")
-    public AccountService.AccountView me(Authentication authentication) {
-        return accounts.currentAccount(authentication.getName());
+    public AccountService.AccountView me(@AuthenticationPrincipal AccountPrincipal principal) {
+        return accounts.currentAccount(principal.getAccountId());
     }
 
     private ResponseEntity<TokenPair> response(HttpStatus status, TokenPair pair) {

@@ -19,6 +19,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JwtTokenProviderTests {
+    private static final long ACCOUNT_ID = 123L;
     private final Instant now = Instant.parse("2030-01-01T12:00:00.987654Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
     private final SecretKey key = Jwts.SIG.HS256.key().build();
@@ -27,11 +28,13 @@ class JwtTokenProviderTests {
 
     @Test
     void tokensHaveUniqueIdsCorrectTypesAndExactSecondPrecisionExpiry() {
-        var first = jwt.createAccess("sender");
-        var second = jwt.createAccess("sender");
-        var refresh = jwt.createRefresh("sender");
+        var first = jwt.createAccess("sender", ACCOUNT_ID);
+        var second = jwt.createAccess("sender", ACCOUNT_ID);
+        var refresh = jwt.createRefresh("sender", ACCOUNT_ID);
         Claims claims = jwt.validateAccess(first.value());
         assertEquals("sender", claims.getSubject());
+        assertEquals(ACCOUNT_ID, claims.get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
+        assertEquals(ACCOUNT_ID, jwt.validateRefresh(refresh.value()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
         assertEquals("access", claims.get("type"));
         assertNotEquals(first.value(), second.value());
         assertNotEquals(claims.getId(), jwt.validateAccess(second.value()).getId());
@@ -44,8 +47,8 @@ class JwtTokenProviderTests {
 
     @Test
     void accessAndRefreshCannotBeInterchanged() {
-        assertThrows(BadCredentialsException.class, () -> jwt.validateAccess(jwt.createRefresh("sender").value()));
-        assertThrows(BadCredentialsException.class, () -> jwt.validateRefresh(jwt.createAccess("sender").value()));
+        assertThrows(BadCredentialsException.class, () -> jwt.validateAccess(jwt.createRefresh("sender", ACCOUNT_ID).value()));
+        assertThrows(BadCredentialsException.class, () -> jwt.validateRefresh(jwt.createAccess("sender", ACCOUNT_ID).value()));
     }
 
     @Test
@@ -55,16 +58,16 @@ class JwtTokenProviderTests {
         String wrongKey = Jwts.builder().claims(validClaims()).signWith(Jwts.SIG.HS256.key().build()).compact();
         assertThrows(BadCredentialsException.class, () -> jwt.validateAccess(wrongKey));
         var expired = new JwtTokenProvider(secret, 900000, 604800000,
-                Clock.fixed(now.minusSeconds(901), ZoneOffset.UTC)).createAccess("sender");
+                Clock.fixed(now.minusSeconds(901), ZoneOffset.UTC)).createAccess("sender", ACCOUNT_ID);
         assertThrows(BadCredentialsException.class, () -> jwt.validateAccess(expired.value()));
         var atExpiry = new JwtTokenProvider(secret, 900000, 604800000,
-                Clock.fixed(jwt.createAccess("sender").expiresAt(), ZoneOffset.UTC));
-        assertThrows(BadCredentialsException.class, () -> atExpiry.validateAccess(jwt.createAccess("sender").value()));
+                Clock.fixed(jwt.createAccess("sender", ACCOUNT_ID).expiresAt(), ZoneOffset.UTC));
+        assertThrows(BadCredentialsException.class, () -> atExpiry.validateAccess(jwt.createAccess("sender", ACCOUNT_ID).value()));
     }
 
     @Test
     void everyRequiredClaimAndItsValueAreCheckedEvenWithAValidSignature() {
-        for (String required : new String[]{"sub", "jti", "iat", "exp", "type"}) {
+        for (String required : new String[]{"sub", "jti", "iat", "exp", "type", JwtTokenProvider.ACCOUNT_ID_CLAIM}) {
             Map<String, Object> claims = validClaims();
             claims.remove(required);
             String token = signed(claims);
@@ -95,6 +98,12 @@ class JwtTokenProviderTests {
                 Encoders.BASE64.encode(new byte[16]), 1000, 1000, clock));
     }
 
+    @Test
+    void issuerRequiresPersistentAccountIdentity() {
+        assertThrows(IllegalArgumentException.class, () -> jwt.createAccess("sender", 0));
+        assertThrows(IllegalArgumentException.class, () -> jwt.createRefresh("sender", -1));
+    }
+
     private Map<String, Object> validClaims() {
         Map<String, Object> claims = new HashMap<>();
         claims.put("sub", "sender");
@@ -102,6 +111,7 @@ class JwtTokenProviderTests {
         claims.put("iat", Date.from(now.minusSeconds(1)));
         claims.put("exp", Date.from(now.plusSeconds(60)));
         claims.put("type", "access");
+        claims.put(JwtTokenProvider.ACCOUNT_ID_CLAIM, ACCOUNT_ID);
         return claims;
     }
 

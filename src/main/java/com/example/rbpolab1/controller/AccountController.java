@@ -1,10 +1,11 @@
 package com.example.rbpolab1.controller;
 
 import com.example.rbpolab1.model.AccountStatus;
+import com.example.rbpolab1.security.AccountPrincipal;
 import com.example.rbpolab1.service.AccountService;
 import com.example.rbpolab1.service.AccountService.AccountView;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,12 +34,12 @@ public class AccountController {
     @PatchMapping("/{id}/status")
     public AccountView changeStatus(@PathVariable Long id,
                                     @RequestBody StatusRequest request,
-                                    Authentication authentication) {
+                                    @AuthenticationPrincipal AccountPrincipal principal) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
         }
 
-        return accountService.changeStatus(id, request.status(), authentication.getName());
+        return accountService.changeStatus(id, request.status(), principal.getAccountId());
     }
 
     public record StatusRequest(AccountStatus status) {

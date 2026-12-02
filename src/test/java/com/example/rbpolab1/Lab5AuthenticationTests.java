@@ -67,6 +67,8 @@ class Lab5AuthenticationTests {
         TokenPair first = login();
         assertEquals(1, sessionCount());
         assertEquals("ACTIVE", sessionStatus(first));
+        assertEquals(account.id(), jwt.validateAccess(first.accessToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
+        assertEquals(account.id(), jwt.validateRefresh(first.refreshToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + first.accessToken()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(username))
                 .andExpect(header().doesNotExist("Set-Cookie"));
@@ -76,6 +78,8 @@ class Lab5AuthenticationTests {
         TokenPair second = refresh(first.refreshToken());
         assertNotEquals(first.accessToken(), second.accessToken());
         assertNotEquals(first.refreshToken(), second.refreshToken());
+        assertEquals(account.id(), jwt.validateAccess(second.accessToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
+        assertEquals(account.id(), jwt.validateRefresh(second.refreshToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
         assertEquals("USED", sessionStatus(first));
         assertEquals("ACTIVE", sessionStatus(second));
         assertEquals("test-device", sql.queryForObject(
@@ -104,8 +108,12 @@ class Lab5AuthenticationTests {
                 .andExpect(jsonPath("$.accessToken").isString()).andExpect(jsonPath("$.refreshToken").isString())
                 .andReturn();
         TokenPair pair = pair(result);
+        Long registeredId = accountRepository.findByUsername(registered).orElseThrow().getId();
+        assertEquals(registeredId, jwt.validateAccess(pair.accessToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
+        assertEquals(registeredId, jwt.validateRefresh(pair.refreshToken()).get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class));
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + pair.accessToken()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("SENDER"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("SENDER"))
+                .andExpect(jsonPath("$.id").value(registeredId));
         mvc.perform(get("/api/routes").header("Authorization", "Bearer " + pair.accessToken()))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
@@ -138,9 +146,10 @@ class Lab5AuthenticationTests {
         Instant now = Instant.now();
         String expired = Jwts.builder().subject(username).id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(now.minusSeconds(120))).expiration(Date.from(now.minusSeconds(60)))
+                .claim(JwtTokenProvider.ACCOUNT_ID_CLAIM, account.id())
                 .claim("type", "refresh").signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret)), Jwts.SIG.HS256)
                 .compact();
-        for (String token : List.of(pair.accessToken(), jwt.createRefresh(username).value(), expired,
+        for (String token : List.of(pair.accessToken(), jwt.createRefresh(username, account.id()).value(), expired,
                 pair.refreshToken().substring(0, pair.refreshToken().lastIndexOf('.') + 1) + "invalid", "not-a-jwt")) {
             mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"refreshToken\":\"" + token + "\"}"))
@@ -180,7 +189,7 @@ class Lab5AuthenticationTests {
 
     @Test
     void sessionOwnerExpiryAndRevokedStateAreCheckedInTheDatabase() {
-        TokenPair pair = tokens.issue(username, null);
+        TokenPair pair = tokens.issue(account.id(), null);
         sql.update("update delivery.user_sessions set username = 'another-owner' where refresh_token = ?", pair.refreshToken());
         assertTrue(tokens.refresh(pair.refreshToken()).isEmpty());
         sql.update("update delivery.user_sessions set username = ?, refresh_token_expiry = now() - interval '1 second' "
@@ -195,7 +204,7 @@ class Lab5AuthenticationTests {
 
     @Test
     void failedNewSessionSaveRollsBackTheOldUsedStatus() {
-        TokenPair pair = tokens.issue(username, null);
+        TokenPair pair = tokens.issue(account.id(), null);
         doThrow(new DataIntegrityViolationException("Simulated session insert failure"))
                 .when(sessions).saveAndFlush(any(UserSession.class));
         assertThrows(DataIntegrityViolationException.class, () -> tokens.refresh(pair.refreshToken()));
@@ -223,7 +232,7 @@ class Lab5AuthenticationTests {
 
     @Test
     void simultaneousUseOfOneRefreshHasExactlyOneWinner() throws Exception {
-        TokenPair first = tokens.issue(username, "concurrent-device");
+        TokenPair first = tokens.issue(account.id(), "concurrent-device");
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         Callable<Optional<TokenPair>> request = () -> {

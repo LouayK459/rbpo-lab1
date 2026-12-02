@@ -33,10 +33,10 @@ public class TokenPairService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public TokenPair issue(String username, String deviceId) {
-        Account account = activeAccount(username)
+    public TokenPair issue(long accountId, String deviceId) {
+        Account account = activeAccount(accountId)
                 .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
-        return savePair(account.getUsername(), normalizeDeviceId(deviceId));
+        return savePair(account, normalizeDeviceId(deviceId));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -56,24 +56,32 @@ public class TokenPairService {
             // Return normally so REVOKED commits. The controller sends 401 after the transaction.
             return Optional.empty();
         }
-        if (old.getStatus() != SessionStatus.ACTIVE || activeAccount(old.getUsername()).isEmpty()) {
+        if (old.getStatus() != SessionStatus.ACTIVE) {
+            return Optional.empty();
+        }
+        // The signed accountId is stored in the session's JWT, independently of the username.
+        Account account = activeAccount(claims.get(JwtTokenProvider.ACCOUNT_ID_CLAIM, Long.class))
+                .filter(candidate -> candidate.getUsername().equals(old.getUsername()))
+                .orElse(null);
+        if (account == null) {
             return Optional.empty();
         }
         old.markUsed();
         // Any persistence failure rolls back both this status change and the new row.
-        return Optional.of(savePair(old.getUsername(), old.getDeviceId()));
+        return Optional.of(savePair(account, old.getDeviceId()));
     }
 
-    private TokenPair savePair(String username, String deviceId) {
-        JwtTokenProvider.IssuedToken access = jwt.createAccess(username);
-        JwtTokenProvider.IssuedToken refresh = jwt.createRefresh(username);
+    private TokenPair savePair(Account account, String deviceId) {
+        String username = account.getUsername();
+        JwtTokenProvider.IssuedToken access = jwt.createAccess(username, account.getId());
+        JwtTokenProvider.IssuedToken refresh = jwt.createRefresh(username, account.getId());
         sessions.saveAndFlush(new UserSession(username, deviceId, access.value(), refresh.value(),
                 access.expiresAt(), refresh.expiresAt()));
         return new TokenPair(access.value(), refresh.value());
     }
 
-    private Optional<Account> activeAccount(String username) {
-        return accounts.findByUsername(username)
+    private Optional<Account> activeAccount(long accountId) {
+        return accounts.findById(accountId)
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE);
     }
 

@@ -1,10 +1,7 @@
 package com.example.rbpolab1.security;
 
 import com.example.rbpolab1.model.Account;
-import com.example.rbpolab1.model.AccountStatus;
 import com.example.rbpolab1.repository.AccountRepository;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
@@ -23,7 +20,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+    public AccountPrincipal loadUserByUsername(String username) throws UsernameNotFoundException {
         String normalizedUsername = username == null
                 ? ""
                 : username.trim().toLowerCase(Locale.ROOT);
@@ -31,10 +28,13 @@ public class DatabaseUserDetailsService implements UserDetailsService {
         Account account = accountRepository.findByUsername(normalizedUsername)
                 .orElseThrow(() -> new UsernameNotFoundException("Invalid username or password"));
 
-        return User.withUsername(account.getUsername())
-                .password(account.getPasswordHash())
-                .roles(account.getRole().name())
-                .disabled(account.getStatus() != AccountStatus.ACTIVE)
-                .build();
+        return new AccountPrincipal(account);
+    }
+
+    public AccountPrincipal loadUserByAccountId(long accountId, String username) {
+        Account account = accountRepository.findById(accountId)
+                .filter(candidate -> candidate.getUsername().equals(username))
+                .orElseThrow(() -> new UsernameNotFoundException("Account is unavailable"));
+        return new AccountPrincipal(account);
     }
 }

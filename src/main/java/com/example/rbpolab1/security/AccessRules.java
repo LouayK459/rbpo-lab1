@@ -32,11 +32,12 @@ public class AccessRules {
 
     public Long currentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof AccountPrincipal principal)) {
             throw new AccessDeniedException("Access denied");
         }
 
-        return accountRepository.findByUsername(authentication.getName())
+        return accountRepository.findById(principal.getAccountId())
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
                 .map(Account::getUserId)
                 .orElseThrow(() -> new AccessDeniedException("Access denied"));
