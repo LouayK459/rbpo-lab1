@@ -35,64 +35,70 @@ public class StopService {
                         new NoSuchElementException("Stop not found"));
     }
 
-    public synchronized Stop create(Long routeId, String address,
-                                    Integer sequenceNumber) {
-        validateRoute(routeId);
-        String validAddress = validateAddress(address);
-        validateSequenceNumber(routeId, sequenceNumber, null);
+    public Stop create(Long routeId, String address,
+                       Integer sequenceNumber) {
+        synchronized (DataWriteLock.LOCK) {
+            validateRoute(routeId);
+            String validAddress = validateAddress(address);
+            validateSequenceNumber(routeId, sequenceNumber, null);
 
-        Stop stop = new Stop(
-                null,
-                routeId,
-                validAddress,
-                sequenceNumber
-        );
-
-        return stopRepository.save(stop);
-    }
-
-    public synchronized Stop update(Long id, Long routeId,
-                                    String address,
-                                    Integer sequenceNumber) {
-        Stop existingStop = findById(id);
-
-        Long updatedRouteId = routeId == null
-                ? existingStop.getRouteId() : routeId;
-
-        String updatedAddress = address == null
-                ? existingStop.getAddress() : address;
-
-        Integer updatedSequenceNumber = sequenceNumber == null
-                ? existingStop.getSequenceNumber() : sequenceNumber;
-
-        validateRoute(updatedRouteId);
-        updatedAddress = validateAddress(updatedAddress);
-        validateSequenceNumber(
-                updatedRouteId,
-                updatedSequenceNumber,
-                id
-        );
-
-        Stop updatedStop = new Stop(
-                id,
-                updatedRouteId,
-                updatedAddress,
-                updatedSequenceNumber
-        );
-
-        return stopRepository.save(updatedStop);
-    }
-
-    public synchronized void delete(Long id) {
-        findById(id);
-
-        if (assignmentRepository.existsByStopId(id)) {
-            throw new IllegalStateException(
-                    "Cannot delete a stop with assignments"
+            Stop stop = new Stop(
+                    null,
+                    routeId,
+                    validAddress,
+                    sequenceNumber
             );
-        }
 
-        stopRepository.deleteById(id);
+            return stopRepository.save(stop);
+        }
+    }
+
+    public Stop update(Long id, Long routeId,
+                       String address,
+                       Integer sequenceNumber) {
+        synchronized (DataWriteLock.LOCK) {
+            Stop existingStop = findById(id);
+
+            Long updatedRouteId = routeId == null
+                    ? existingStop.getRouteId() : routeId;
+
+            String updatedAddress = address == null
+                    ? existingStop.getAddress() : address;
+
+            Integer updatedSequenceNumber = sequenceNumber == null
+                    ? existingStop.getSequenceNumber() : sequenceNumber;
+
+            validateRoute(updatedRouteId);
+            updatedAddress = validateAddress(updatedAddress);
+            validateSequenceNumber(
+                    updatedRouteId,
+                    updatedSequenceNumber,
+                    id
+            );
+
+            Stop updatedStop = new Stop(
+                    id,
+                    updatedRouteId,
+                    updatedAddress,
+                    updatedSequenceNumber
+            );
+
+            return stopRepository.save(updatedStop);
+        }
+    }
+
+    public void delete(Long id) {
+        synchronized (DataWriteLock.LOCK) {
+            findById(id);
+
+            if (assignmentRepository.existsByStopId(id)) {
+                throw new IllegalStateException(
+                        "Cannot delete a stop with assignments"
+                );
+            }
+
+            stopRepository.deleteById(id);
+        }
     }
 
     private void validateRoute(Long routeId) {

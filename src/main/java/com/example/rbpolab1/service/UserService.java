@@ -30,36 +30,42 @@ public class UserService {
                         new NoSuchElementException("User not found"));
     }
 
-    public synchronized User create(String name) {
-        String validName = validateName(name);
-        User user = new User(null, validName);
+    public User create(String name) {
+        synchronized (DataWriteLock.LOCK) {
+            String validName = validateName(name);
+            User user = new User(null, validName);
 
-        return userRepository.save(user);
+            return userRepository.save(user);
+        }
     }
 
-    public synchronized User update(Long id, String name) {
-        User existingUser = findById(id);
+    public User update(Long id, String name) {
+        synchronized (DataWriteLock.LOCK) {
+            User existingUser = findById(id);
 
-        if (name == null) {
-            return existingUser;
+            if (name == null) {
+                return existingUser;
+            }
+
+            String validName = validateName(name);
+            User updatedUser = new User(id, validName);
+
+            return userRepository.save(updatedUser);
         }
-
-        String validName = validateName(name);
-        User updatedUser = new User(id, validName);
-
-        return userRepository.save(updatedUser);
     }
 
-    public synchronized void delete(Long id) {
-        findById(id);
+    public void delete(Long id) {
+        synchronized (DataWriteLock.LOCK) {
+            findById(id);
 
-        if (shipmentRepository.existsBySenderId(id)) {
-            throw new IllegalStateException(
-                    "Cannot delete a user with shipments"
-            );
+            if (shipmentRepository.existsBySenderId(id)) {
+                throw new IllegalStateException(
+                        "Cannot delete a user with shipments"
+                );
+            }
+
+            userRepository.deleteById(id);
         }
-
-        userRepository.deleteById(id);
     }
 
     private String validateName(String name) {

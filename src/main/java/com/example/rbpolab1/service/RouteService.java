@@ -33,58 +33,64 @@ public class RouteService {
                         new NoSuchElementException("Route not found"));
     }
 
-    public synchronized Route create(LocalDate date,
-                                     BigDecimal maxWeight,
-                                     String status) {
-        validateDate(date);
-        validateMaxWeight(maxWeight);
+    public Route create(LocalDate date,
+                        BigDecimal maxWeight,
+                        String status) {
+        synchronized (DataWriteLock.LOCK) {
+            validateDate(date);
+            validateMaxWeight(maxWeight);
 
-        String validStatus = validateStatus(
-                status == null ? "PLANNED" : status
-        );
-
-        Route route = new Route(null, date, maxWeight, validStatus);
-        return routeRepository.save(route);
-    }
-
-    public synchronized Route update(Long id, LocalDate date,
-                                     BigDecimal maxWeight,
-                                     String status) {
-        Route existingRoute = findById(id);
-
-        LocalDate updatedDate = date == null
-                ? existingRoute.getDate() : date;
-
-        BigDecimal updatedMaxWeight = maxWeight == null
-                ? existingRoute.getMaxWeight() : maxWeight;
-
-        String updatedStatus = status == null
-                ? existingRoute.getStatus() : status;
-
-        validateDate(updatedDate);
-        validateMaxWeight(updatedMaxWeight);
-        updatedStatus = validateStatus(updatedStatus);
-
-        Route updatedRoute = new Route(
-                id,
-                updatedDate,
-                updatedMaxWeight,
-                updatedStatus
-        );
-
-        return routeRepository.save(updatedRoute);
-    }
-
-    public synchronized void delete(Long id) {
-        findById(id);
-
-        if (stopRepository.existsByRouteId(id)) {
-            throw new IllegalStateException(
-                    "Cannot delete a route with stops"
+            String validStatus = validateStatus(
+                    status == null ? "PLANNED" : status
             );
-        }
 
-        routeRepository.deleteById(id);
+            Route route = new Route(null, date, maxWeight, validStatus);
+            return routeRepository.save(route);
+        }
+    }
+
+    public Route update(Long id, LocalDate date,
+                        BigDecimal maxWeight,
+                        String status) {
+        synchronized (DataWriteLock.LOCK) {
+            Route existingRoute = findById(id);
+
+            LocalDate updatedDate = date == null
+                    ? existingRoute.getDate() : date;
+
+            BigDecimal updatedMaxWeight = maxWeight == null
+                    ? existingRoute.getMaxWeight() : maxWeight;
+
+            String updatedStatus = status == null
+                    ? existingRoute.getStatus() : status;
+
+            validateDate(updatedDate);
+            validateMaxWeight(updatedMaxWeight);
+            updatedStatus = validateStatus(updatedStatus);
+
+            Route updatedRoute = new Route(
+                    id,
+                    updatedDate,
+                    updatedMaxWeight,
+                    updatedStatus
+            );
+
+            return routeRepository.save(updatedRoute);
+        }
+    }
+
+    public void delete(Long id) {
+        synchronized (DataWriteLock.LOCK) {
+            findById(id);
+
+            if (stopRepository.existsByRouteId(id)) {
+                throw new IllegalStateException(
+                        "Cannot delete a route with stops"
+                );
+            }
+
+            routeRepository.deleteById(id);
+        }
     }
 
     private void validateDate(LocalDate date) {

@@ -38,72 +38,78 @@ public class ShipmentService {
                         new NoSuchElementException("Shipment not found"));
     }
 
-    public synchronized Shipment create(Long senderId, String address,
-                                        BigDecimal weight, String status) {
-        validateSender(senderId);
-        String validAddress = validateAddress(address);
-        validateWeight(weight);
+    public Shipment create(Long senderId, String address,
+                           BigDecimal weight, String status) {
+        synchronized (DataWriteLock.LOCK) {
+            validateSender(senderId);
+            String validAddress = validateAddress(address);
+            validateWeight(weight);
 
-        String validStatus = validateStatus(
-                status == null ? "CREATED" : status
-        );
-
-        Shipment shipment = new Shipment(
-                null,
-                senderId,
-                validAddress,
-                weight,
-                validStatus,
-                Instant.now()
-        );
-
-        return shipmentRepository.save(shipment);
-    }
-
-    public synchronized Shipment update(Long id, Long senderId,
-                                        String address, BigDecimal weight,
-                                        String status) {
-        Shipment existingShipment = findById(id);
-
-        Long updatedSenderId = senderId == null
-                ? existingShipment.getSenderId() : senderId;
-
-        String updatedAddress = address == null
-                ? existingShipment.getAddress() : address;
-
-        BigDecimal updatedWeight = weight == null
-                ? existingShipment.getWeight() : weight;
-
-        String updatedStatus = status == null
-                ? existingShipment.getStatus() : status;
-
-        validateSender(updatedSenderId);
-        updatedAddress = validateAddress(updatedAddress);
-        validateWeight(updatedWeight);
-        updatedStatus = validateStatus(updatedStatus);
-
-        Shipment updatedShipment = new Shipment(
-                id,
-                updatedSenderId,
-                updatedAddress,
-                updatedWeight,
-                updatedStatus,
-                existingShipment.getCreatedAt()
-        );
-
-        return shipmentRepository.save(updatedShipment);
-    }
-
-    public synchronized void delete(Long id) {
-        findById(id);
-
-        if (assignmentRepository.existsByShipmentId(id)) {
-            throw new IllegalStateException(
-                    "Cannot delete a shipment with assignments"
+            String validStatus = validateStatus(
+                    status == null ? "CREATED" : status
             );
-        }
 
-        shipmentRepository.deleteById(id);
+            Shipment shipment = new Shipment(
+                    null,
+                    senderId,
+                    validAddress,
+                    weight,
+                    validStatus,
+                    Instant.now()
+            );
+
+            return shipmentRepository.save(shipment);
+        }
+    }
+
+    public Shipment update(Long id, Long senderId,
+                           String address, BigDecimal weight,
+                           String status) {
+        synchronized (DataWriteLock.LOCK) {
+            Shipment existingShipment = findById(id);
+
+            Long updatedSenderId = senderId == null
+                    ? existingShipment.getSenderId() : senderId;
+
+            String updatedAddress = address == null
+                    ? existingShipment.getAddress() : address;
+
+            BigDecimal updatedWeight = weight == null
+                    ? existingShipment.getWeight() : weight;
+
+            String updatedStatus = status == null
+                    ? existingShipment.getStatus() : status;
+
+            validateSender(updatedSenderId);
+            updatedAddress = validateAddress(updatedAddress);
+            validateWeight(updatedWeight);
+            updatedStatus = validateStatus(updatedStatus);
+
+            Shipment updatedShipment = new Shipment(
+                    id,
+                    updatedSenderId,
+                    updatedAddress,
+                    updatedWeight,
+                    updatedStatus,
+                    existingShipment.getCreatedAt()
+            );
+
+            return shipmentRepository.save(updatedShipment);
+        }
+    }
+
+    public void delete(Long id) {
+        synchronized (DataWriteLock.LOCK) {
+            findById(id);
+
+            if (assignmentRepository.existsByShipmentId(id)) {
+                throw new IllegalStateException(
+                        "Cannot delete a shipment with assignments"
+                );
+            }
+
+            shipmentRepository.deleteById(id);
+        }
     }
 
     private void validateSender(Long senderId) {

@@ -37,59 +37,65 @@ public class ShipmentAssignmentService {
                         new NoSuchElementException("Assignment not found"));
     }
 
-    public synchronized ShipmentAssignment create(
+    public ShipmentAssignment create(
             Long shipmentId, Long stopId, String status) {
-        validateShipment(shipmentId);
-        validateStop(stopId);
-        validateUniqueShipment(shipmentId, null);
+        synchronized (DataWriteLock.LOCK) {
+            validateShipment(shipmentId);
+            validateStop(stopId);
+            validateUniqueShipment(shipmentId, null);
 
-        String validStatus = validateStatus(
-                status == null ? "ASSIGNED" : status
-        );
+            String validStatus = validateStatus(
+                    status == null ? "ASSIGNED" : status
+            );
 
-        ShipmentAssignment assignment = new ShipmentAssignment(
-                null,
-                shipmentId,
-                stopId,
-                validStatus,
-                Instant.now()
-        );
+            ShipmentAssignment assignment = new ShipmentAssignment(
+                    null,
+                    shipmentId,
+                    stopId,
+                    validStatus,
+                    Instant.now()
+            );
 
-        return assignmentRepository.save(assignment);
+            return assignmentRepository.save(assignment);
+        }
     }
 
-    public synchronized ShipmentAssignment update(
+    public ShipmentAssignment update(
             Long id, Long shipmentId, Long stopId, String status) {
-        ShipmentAssignment existingAssignment = findById(id);
+        synchronized (DataWriteLock.LOCK) {
+            ShipmentAssignment existingAssignment = findById(id);
 
-        Long updatedShipmentId = shipmentId == null
-                ? existingAssignment.getShipmentId() : shipmentId;
+            Long updatedShipmentId = shipmentId == null
+                    ? existingAssignment.getShipmentId() : shipmentId;
 
-        Long updatedStopId = stopId == null
-                ? existingAssignment.getStopId() : stopId;
+            Long updatedStopId = stopId == null
+                    ? existingAssignment.getStopId() : stopId;
 
-        String updatedStatus = status == null
-                ? existingAssignment.getStatus() : status;
+            String updatedStatus = status == null
+                    ? existingAssignment.getStatus() : status;
 
-        validateShipment(updatedShipmentId);
-        validateStop(updatedStopId);
-        validateUniqueShipment(updatedShipmentId, id);
-        updatedStatus = validateStatus(updatedStatus);
+            validateShipment(updatedShipmentId);
+            validateStop(updatedStopId);
+            validateUniqueShipment(updatedShipmentId, id);
+            updatedStatus = validateStatus(updatedStatus);
 
-        ShipmentAssignment updatedAssignment = new ShipmentAssignment(
-                id,
-                updatedShipmentId,
-                updatedStopId,
-                updatedStatus,
-                existingAssignment.getCreatedAt()
-        );
+            ShipmentAssignment updatedAssignment = new ShipmentAssignment(
+                    id,
+                    updatedShipmentId,
+                    updatedStopId,
+                    updatedStatus,
+                    existingAssignment.getCreatedAt()
+            );
 
-        return assignmentRepository.save(updatedAssignment);
+            return assignmentRepository.save(updatedAssignment);
+        }
     }
 
-    public synchronized void delete(Long id) {
-        findById(id);
-        assignmentRepository.deleteById(id);
+    public void delete(Long id) {
+        synchronized (DataWriteLock.LOCK) {
+            findById(id);
+            assignmentRepository.deleteById(id);
+        }
     }
 
     private void validateShipment(Long shipmentId) {
