@@ -15,14 +15,17 @@ public class StopService {
     private final StopRepository stopRepository;
     private final RouteRepository routeRepository;
     private final ShipmentAssignmentRepository assignmentRepository;
+    private final RouteCapacityService capacity;
 
     public StopService(
             StopRepository stopRepository,
             RouteRepository routeRepository,
-            ShipmentAssignmentRepository assignmentRepository) {
+            ShipmentAssignmentRepository assignmentRepository,
+            RouteCapacityService capacity) {
         this.stopRepository = stopRepository;
         this.routeRepository = routeRepository;
         this.assignmentRepository = assignmentRepository;
+        this.capacity = capacity;
     }
 
     public List<Stop> findAll() {
@@ -75,6 +78,8 @@ public class StopService {
                     updatedSequenceNumber,
                     id
             );
+
+            capacity.validateStopMove(id, updatedRouteId);
 
             Stop updatedStop = new Stop(
                     id,

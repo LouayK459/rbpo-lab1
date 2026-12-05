@@ -17,14 +17,17 @@ public class ShipmentAssignmentService {
     private final ShipmentAssignmentRepository assignmentRepository;
     private final ShipmentRepository shipmentRepository;
     private final StopRepository stopRepository;
+    private final RouteCapacityService capacity;
 
     public ShipmentAssignmentService(
             ShipmentAssignmentRepository assignmentRepository,
             ShipmentRepository shipmentRepository,
-            StopRepository stopRepository) {
+            StopRepository stopRepository,
+            RouteCapacityService capacity) {
         this.assignmentRepository = assignmentRepository;
         this.shipmentRepository = shipmentRepository;
         this.stopRepository = stopRepository;
+        this.capacity = capacity;
     }
 
     public List<ShipmentAssignment> findAll() {
@@ -43,6 +46,7 @@ public class ShipmentAssignmentService {
             validateShipment(shipmentId);
             validateStop(stopId);
             validateUniqueShipment(shipmentId, null);
+            capacity.validateAssignment(shipmentId, stopId, null);
 
             String validStatus = validateStatus(
                     status == null ? "ASSIGNED" : status
@@ -78,6 +82,7 @@ public class ShipmentAssignmentService {
             validateStop(updatedStopId);
             validateUniqueShipment(updatedShipmentId, id);
             updatedStatus = validateStatus(updatedStatus);
+            capacity.validateAssignment(updatedShipmentId, updatedStopId, id);
 
             ShipmentAssignment updatedAssignment = new ShipmentAssignment(
                     id,

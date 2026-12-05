@@ -16,11 +16,14 @@ public class RouteService {
 
     private final RouteRepository routeRepository;
     private final StopRepository stopRepository;
+    private final RouteCapacityService capacity;
 
     public RouteService(RouteRepository routeRepository,
-                        StopRepository stopRepository) {
+                        StopRepository stopRepository,
+                        RouteCapacityService capacity) {
         this.routeRepository = routeRepository;
         this.stopRepository = stopRepository;
+        this.capacity = capacity;
     }
 
     public List<Route> findAll() {
@@ -67,6 +70,7 @@ public class RouteService {
             validateDate(updatedDate);
             validateMaxWeight(updatedMaxWeight);
             updatedStatus = validateStatus(updatedStatus);
+            capacity.validateLimit(id, updatedMaxWeight);
 
             Route updatedRoute = new Route(
                     id,

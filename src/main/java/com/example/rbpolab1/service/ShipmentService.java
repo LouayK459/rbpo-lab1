@@ -18,14 +18,17 @@ public class ShipmentService {
     private final ShipmentRepository shipmentRepository;
     private final UserRepository userRepository;
     private final ShipmentAssignmentRepository assignmentRepository;
+    private final RouteCapacityService capacity;
 
     public ShipmentService(
             ShipmentRepository shipmentRepository,
             UserRepository userRepository,
-            ShipmentAssignmentRepository assignmentRepository) {
+            ShipmentAssignmentRepository assignmentRepository,
+            RouteCapacityService capacity) {
         this.shipmentRepository = shipmentRepository;
         this.userRepository = userRepository;
         this.assignmentRepository = assignmentRepository;
+        this.capacity = capacity;
     }
 
     public List<Shipment> findAll() {
@@ -84,6 +87,7 @@ public class ShipmentService {
             updatedAddress = validateAddress(updatedAddress);
             validateWeight(updatedWeight);
             updatedStatus = validateStatus(updatedStatus);
+            capacity.validateShipmentWeight(id, updatedWeight);
 
             Shipment updatedShipment = new Shipment(
                     id,
